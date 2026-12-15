@@ -47,3 +47,23 @@ export function buildTimeline(finding: { id: string; first_seen_at: string; reso
   if (finding.status === "resolved" && finding.resolved_at) events.push({ id: `${finding.id}-resolved`, at: finding.resolved_at, title: "Resolved", note: "No longer present in a complete scan", expiresAt: null, tone: "ok" });
   return events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
+
+const compareVersions = (a: string, b: string) => a.replace(/^v/i, "").localeCompare(b.replace(/^v/i, ""), undefined, { numeric: true });
+const major = (version: string) => version.replace(/^v/i, "").split(/[.\-+]/)[0];
+
+/**
+ * The fixed version to suggest: the lowest one above the current version, preferring the current
+ * major line (16.4.2 → 16.4.5, not 15.5.29) so the upgrade is as small as possible.
+ */
+export function suggestedUpgrade(current: string, fixed: string[]): string | null {
+  const newer = fixed.filter((version) => compareVersions(version, current) > 0).sort(compareVersions);
+  return newer.find((version) => major(version) === major(current)) ?? newer[0] ?? null;
+}
+
+/** Plain-text brief of a finding to paste into an AI assistant. */
+export function findingPrompt(finding: { package_name: string; ecosystem: string; package_version: string; fixed_versions: string[]; summary: string }): string {
+  const target = suggestedUpgrade(finding.package_version, finding.fixed_versions);
+  const upgrade = target ? `upgrade to (${target})` : "no fixed version is published yet";
+  const summary = finding.summary.trim() || "This package version is affected by a published advisory.";
+  return `- ${finding.package_name} - ${finding.ecosystem} - current version (${finding.package_version}) - ${upgrade}\nSummary:\n${summary}`;
+}

@@ -30,6 +30,18 @@ export function VersionChip({ value }: { value: string }) {
   );
 }
 
+/** Copies a plain-text brief of the finding, ready to paste into an AI assistant. */
+export function CopyForAiButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return (
+    <button type="button" className="btn btn-ghost btn-sm copy-ai" title="Copy the package, versions and summary to paste into an AI assistant" onClick={() => void copyText(text).then((done) => { if (!done) return; setCopied(true); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setCopied(false), 1600); })}>
+      <Icon name={copied ? "check" : "copy"} size={14}/>{copied ? "Copied" : "Copy for AI"}
+    </button>
+  );
+}
+
 const toneDot = { ok: "dot-ok", warn: "dot-warn", neutral: "" } as const;
 
 export function DecisionTimeline({ events, now }: { events: TimelineEvent[]; now: number }) {

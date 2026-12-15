@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { ageLabel, buildTimeline, decisionTitle, percentileLabel } from "./drawer-format.ts";
+import { ageLabel, buildTimeline, decisionTitle, findingPrompt, percentileLabel, suggestedUpgrade } from "./drawer-format.ts";
 
 describe("percentileLabel", () => {
   test("never prints 100%", () => {
@@ -51,5 +51,32 @@ describe("buildTimeline", () => {
   test("an open finding has no resolution entry", () => {
     const finding = { id: "f", first_seen_at: "2026-10-01T00:00:00Z", resolved_at: null, status: "open" };
     assert.deepEqual(buildTimeline(finding, []).map((event) => event.title), ["Detected"]);
+  });
+});
+
+describe("suggestedUpgrade", () => {
+  test("prefers the lowest fix on the current major line", () => {
+    assert.equal(suggestedUpgrade("16.4.2", ["15.5.29", "16.4.5"]), "16.4.5");
+    assert.equal(suggestedUpgrade("16.4.2", ["16.10.0", "16.4.10", "17.0.0"]), "16.4.10");
+  });
+  test("falls back to the lowest newer fix on another major line", () => {
+    assert.equal(suggestedUpgrade("1.2.3", ["3.0.0", "2.1.0", "1.0.0"]), "2.1.0");
+  });
+  test("ignores a leading v", () => {
+    assert.equal(suggestedUpgrade("v1.2.3", ["v1.2.9", "v2.0.0"]), "v1.2.9");
+  });
+  test("returns null when no fix is newer", () => {
+    assert.equal(suggestedUpgrade("2.0.0", ["1.9.9"]), null);
+    assert.equal(suggestedUpgrade("2.0.0", []), null);
+  });
+});
+
+describe("findingPrompt", () => {
+  const base = { package_name: "next", ecosystem: "npm", package_version: "16.4.2", fixed_versions: ["15.5.29", "16.4.5"], summary: "Next.js: Cross-client response injection" };
+  test("names the package, versions and summary", () => {
+    assert.equal(findingPrompt(base), "- next - npm - current version (16.4.2) - upgrade to (16.4.5)\nSummary:\nNext.js: Cross-client response injection");
+  });
+  test("says when no fix exists and fills a missing summary", () => {
+    assert.equal(findingPrompt({ ...base, fixed_versions: [], summary: " " }), "- next - npm - current version (16.4.2) - no fixed version is published yet\nSummary:\nThis package version is affected by a published advisory.");
   });
 });

@@ -5,8 +5,8 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { Icon } from "@/components/icon";
 import { useWorkspace } from "@/components/workspace/context";
 import { ConfirmDialog } from "@/components/workspace/drawer-dialog";
-import { ageLabel, buildTimeline, percentileLabel } from "@/components/workspace/drawer-format";
-import { DecisionTimeline, VersionChip } from "@/components/workspace/drawer-parts";
+import { ageLabel, buildTimeline, findingPrompt, percentileLabel } from "@/components/workspace/drawer-format";
+import { CopyForAiButton, DecisionTimeline, VersionChip } from "@/components/workspace/drawer-parts";
 import { byPriority, bytes, cadence, countBySeverity, dateTime, monogram, primaryAdvisory, projectCoverage, relativeTime, retiredTargets, scanLabel, scanTone, SEVERITIES, shortDate, type CoverageState } from "@/components/workspace/format";
 import { coverageBadge, plainDescription, scanDuration } from "@/components/workspace/projects-format";
 import { Drawer, Empty, Pkg, Sev, StackBar, Switch } from "@/components/workspace/ui";
@@ -65,6 +65,7 @@ function FindingPanel({ finding, onClose }: { finding: Finding; onClose: () => v
           <Sev value={finding.severity}/>
           <span className={`tag ${open ? workflowTone[finding.workflow_status] ?? "" : "tag-ok"}`}>{open ? workflowLabel[finding.workflow_status] ?? finding.workflow_status : "Resolved"}</span>
           {finding.kev_known && <span className="tag tag-kev"><Icon name="target" size={12}/>Known exploited</span>}
+          <CopyForAiButton text={findingPrompt(finding)}/>
           <button className="icon-btn" onClick={onClose} aria-label="Close details"><Icon name="close"/></button>
         </div>
         <h2 className="drawer-title">{finding.package_name}</h2>
