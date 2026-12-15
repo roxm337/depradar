@@ -12,6 +12,8 @@
 /* Header */
 .drawer-head:not(:has(.drawer-tabs)) { padding-bottom: 14px; }
 .drawer-top { flex-wrap: wrap; }
+.drawer-top .copy-ai { margin-left: auto; }
+.drawer-top .copy-ai + .icon-btn { margin-left: 0; }
 .drawer-summary { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--text-3); }
 .drawer-summary b { color: var(--text-2); font-weight: 550; }
 
