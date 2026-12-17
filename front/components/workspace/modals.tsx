@@ -3,7 +3,7 @@
 import { useState, type DragEvent, type FormEvent } from "react";
 import { Icon } from "@/components/icon";
 import { useWorkspace } from "@/components/workspace/context";
-import { assistantActions, assistantPresets, bytes, connectorName, inventoryKind, supportedInventory, tokenPresets } from "@/components/workspace/format";
+import { assistantActions, assistantPresets, bytes, connectorName, inventoryStack, replacedManifest, supportedInventory, tokenPresets } from "@/components/workspace/format";
 import { CopyButton, Modal, Pkg, Segmented } from "@/components/workspace/ui";
 import type { ApiToken, CreatedApiToken, TokenAudience } from "@/lib/api";
 
@@ -45,7 +45,7 @@ function ProjectModal({ onClose }: { onClose: () => void }) {
 }
 
 function UploadModal({ onClose, initialProject }: { onClose: () => void; initialProject?: string }) {
-  const { projects, actions } = useWorkspace();
+  const { projects, inventories, actions } = useWorkspace();
   const [projectId, setProjectId] = useState(initialProject ?? projects[0]?.id ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [targetPath, setTargetPath] = useState("");
@@ -53,6 +53,9 @@ function UploadModal({ onClose, initialProject }: { onClose: () => void; initial
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const valid = file ? supportedInventory(file.name) : false;
+  // A project monitors one manifest per path: warn before an upload replaces another stack's file.
+  const replaced = file && valid ? replacedManifest(inventories, projectId, targetPath) : undefined;
+  const projectName = projects.find((project) => project.id === projectId)?.name ?? "this project";
 
   function choose(next: File | undefined) {
     if (!next) return;
@@ -77,15 +80,16 @@ function UploadModal({ onClose, initialProject }: { onClose: () => void; initial
           <label className={`dropzone ${over ? "is-over" : ""} ${file && valid ? "has-file" : ""}`} onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
             <input type="file" accept=".json,.lock,.yaml,.txt,.toml,.mod" onChange={(event) => choose(event.target.files?.[0])}/>
             <Icon name={file ? "file" : "upload"} size={22}/>
-            {file ? <><b>{file.name}</b><small>{bytes(file.size)} · {valid ? inventoryKind(file.name) : "Unsupported file type"}</small></> : <><b>Drop a lockfile here, or browse</b><small>npm, pnpm, Yarn, Bun, Composer, Poetry, uv, pip, Pipenv, Bundler, Cargo, Go, Pub, or CycloneDX · up to 10 MB</small></>}
+            {file ? <><b>{file.name}</b><small>{bytes(file.size)} · {valid ? inventoryStack(file.name) : "Unsupported file type"}</small></> : <><b>Drop a lockfile here, or browse</b><small>npm, pnpm, Yarn, Bun, Composer, Poetry, uv, pip, Pipenv, Bundler, Cargo, Go, Pub, or CycloneDX · up to 10 MB</small></>}
           </label>
           {file && !valid && <div className="callout is-danger"><Icon name="warning" size={16}/>DepRadar accepts lockfiles and CycloneDX SBOMs. Files without exact versions, such as package.json, cannot be scanned reliably; upload the lockfile next to it instead.</div>}
           <div className="form-row">
-            <label className="field"><span className="field-label">Manifest path <span>Optional</span></span><input className="input mono" value={targetPath} onChange={(event) => setTargetPath(event.target.value)} maxLength={512} placeholder="apps/web/pnpm-lock.yaml"/><span className="field-hint">Where the file sits in the repository. An upload to the same path replaces the previous version.</span></label>
+            <label className="field"><span className="field-label">Manifest path <span>Optional</span></span><input className="input mono" value={targetPath} onChange={(event) => setTargetPath(event.target.value)} maxLength={512} placeholder="apps/web/pnpm-lock.yaml"/><span className="field-hint">Where the file sits in the repository. A project can monitor several manifests, such as a frontend and a backend lockfile; an upload to the same path replaces that manifest.</span></label>
             <label className="field"><span className="field-label">Revision <span>Optional</span></span><input className="input mono" value={revision} onChange={(event) => setRevision(event.target.value)} maxLength={200} placeholder="main@4f2a9c1"/><span className="field-hint">The branch or commit the file comes from, for your reference.</span></label>
           </div>
+          {replaced && file && <div className="callout" role="status"><Icon name="warning" size={16}/><span><span className="mono">{replaced.target_path}</span> is already monitored in {projectName}, so this upload replaces it. To monitor this file alongside it, enter its own path, such as <span className="mono">backend/{file.name}</span>.</span></div>}
         </div>
-        <div className="modal-foot"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy || !file || !valid || !projectId}>{busy ? <span className="spinner"/> : <Icon name="upload" size={15}/>}Upload and scan</button></div>
+        <div className="modal-foot"><button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy || !file || !valid || !projectId}>{busy ? <span className="spinner"/> : <Icon name="upload" size={15}/>}{replaced ? "Replace and scan" : "Upload and scan"}</button></div>
       </form>
     </Modal>
   );

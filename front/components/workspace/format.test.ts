@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import type { Connector, Inventory, Project, Scan } from "../../lib/api.ts";
-import { channelLabel, connectorName, deliveryDestination, deliveryEvent, scopeSummary, latestPerTarget, projectCoverage, retiredTargets, scanEvent, sentenceCase, workspaceCoverage } from "./format.ts";
+import type { Connector, Finding, Inventory, Project, Scan } from "../../lib/api.ts";
+import { channelLabel, connectorName, deliveryDestination, deliveryEvent, inventoryStack, manifestExposure, replacedManifest, scopeSummary, latestPerTarget, projectCoverage, retiredTargets, scanEvent, sentenceCase, workspaceCoverage } from "./format.ts";
 
 const P = "project-1";
 
@@ -166,5 +166,44 @@ describe("activity labels", () => {
     assert.equal(scanEvent({ ...base, status: "succeeded", mode: "check" }), "CI check completed");
     assert.equal(scanEvent({ ...base, status: "succeeded", complete: false, mode: "monitor" }), "Scan completed with coverage gaps");
     assert.equal(scanEvent({ ...base, status: "running", mode: "check" }), "CI check in progress");
+  });
+});
+
+describe("several manifests in one project", () => {
+  const rows = [
+    inventory("web", "frontend/pnpm-lock.yaml", "2026-11-01T10:00:00Z", { filename: "pnpm-lock.yaml" }),
+    inventory("api", "backend/composer.lock", "2026-11-02T10:00:00Z", { filename: "composer.lock" }),
+    inventory("old", "legacy/package-lock.json", "2026-11-03T10:00:00Z", { retired_at: "2026-11-04T10:00:00Z" }),
+  ];
+
+  test("an upload to a monitored path replaces that manifest only", () => {
+    assert.equal(replacedManifest(rows, P, " backend//composer.lock/ ")?.id, "api");
+    assert.equal(replacedManifest(rows, P, "backend\\composer.lock")?.id, "api");
+    assert.equal(replacedManifest(rows, P, "composer.lock"), undefined);
+    assert.equal(replacedManifest(rows, P, ""), undefined);
+    assert.equal(replacedManifest(rows, "project-2", "backend/composer.lock"), undefined);
+    // Uploading a retired path starts monitoring it again; nothing is replaced.
+    assert.equal(replacedManifest(rows, P, "legacy/package-lock.json"), undefined);
+  });
+
+  test("each manifest is labeled with its stack", () => {
+    assert.equal(inventoryStack("composer.lock"), "PHP · Composer");
+    assert.equal(inventoryStack("pnpm-lock.yaml"), "JavaScript · pnpm");
+    assert.equal(inventoryStack("requirements-dev.txt"), "Python · pip requirements");
+    assert.equal(inventoryStack("bom.json"), "CycloneDX SBOM");
+  });
+
+  test("exposure counts the open findings of one manifest", () => {
+    const finding = (id: string, targetPath: string, severity: string, status = "open") => ({ id, project_id: P, target_path: targetPath, severity, status }) as Finding;
+    const findings = [
+      finding("a", "backend/composer.lock", "critical"),
+      finding("b", "backend/composer.lock", "HIGH"),
+      finding("c", "backend/composer.lock", "medium"),
+      finding("d", "backend/composer.lock", "critical", "resolved"),
+      finding("e", "frontend/pnpm-lock.yaml", "high"),
+    ];
+    assert.deepEqual(manifestExposure(findings, P, "backend/composer.lock"), { open: 3, urgent: 2 });
+    assert.deepEqual(manifestExposure(findings, P, "frontend/pnpm-lock.yaml"), { open: 1, urgent: 1 });
+    assert.deepEqual(manifestExposure(findings, P, "missing.lock"), { open: 0, urgent: 0 });
   });
 });
