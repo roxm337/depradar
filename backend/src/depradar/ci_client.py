@@ -324,9 +324,22 @@ def policy_payload(args: argparse.Namespace) -> dict[str, Any]:
     # Sent only when requested, so older servers that lack the rule still accept the request.
     if args.require_monitored_manifests:
         policy["require_monitored_manifests"] = True
+        if path_prefix(args):
+            policy["manifest_prefix"] = path_prefix(args)
     if args.epss_threshold is not None:
         policy["epss_threshold"] = args.epss_threshold
     return policy
+
+
+def path_prefix(args: argparse.Namespace) -> str:
+    """The folder this repository's manifests sit under in a project shared by repositories."""
+    return str(args.path_prefix or "").replace("\\", "/").strip("/ ")
+
+
+def target_path(root: Path, path: Path, args: argparse.Namespace) -> str:
+    prefix = path_prefix(args)
+    location = relative(root, path)
+    return f"{prefix}/{location}" if prefix else location
 
 
 def policy_query(args: argparse.Namespace) -> list[tuple[str, str]]:
@@ -598,6 +611,15 @@ def build_parser() -> argparse.ArgumentParser:
             action="store_true",
             help="Fail unless every manifest the project monitors is part of this run.",
         )
+        command.add_argument(
+            "--path-prefix",
+            metavar="FOLDER",
+            help=(
+                "Folder to place this repository's manifest paths under, such as backend, when "
+                "several repositories share one project. Also limits "
+                "--require-monitored-manifests to manifests under it."
+            ),
+        )
         command.add_argument("--sarif", metavar="FILE")
         command.add_argument("--junit", metavar="FILE")
         command.add_argument("--markdown", metavar="FILE")
@@ -703,7 +725,7 @@ def upload_all(
         query = [
             ("project", project),
             ("filename", path.name),
-            ("target_path", relative(root, path)),
+            ("target_path", target_path(root, path, args)),
             ("mode", mode),
             ("create_project", str(args.create_project).lower()),
         ]
@@ -716,7 +738,7 @@ def upload_all(
             raise ClientError("DepRadar returned an unexpected upload response") from error
         scan_ids.append(scan_id)
         state = "unchanged, rechecking" if reused else "uploaded"
-        print(f"{relative(root, path)}: {state} ({mode} scan {scan_id})", file=out)
+        print(f"{target_path(root, path, args)}: {state} ({mode} scan {scan_id})", file=out)
     return scan_ids
 
 

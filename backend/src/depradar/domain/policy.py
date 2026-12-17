@@ -72,6 +72,9 @@ def tighten(
             changes[rule] = True
     if rules.require_monitored_manifests and not policy.require_monitored_manifests:
         changes["require_monitored_manifests"] = True
+    # A central requirement covers the whole project: a pipeline cannot narrow it to a folder.
+    if rules.require_monitored_manifests and policy.manifest_prefix is not None:
+        changes["manifest_prefix"] = None
     if rules.epss_threshold is not None and (
         policy.epss_threshold is None or policy.epss_threshold > rules.epss_threshold
     ):
@@ -84,7 +87,7 @@ def tighten(
         PolicyAdjustment(
             rule=rule,
             requested=_shown(getattr(policy, rule)),
-            enforced=_shown(value),
+            enforced="whole project" if rule == "manifest_prefix" else _shown(value),
             source=source.label(),
         )
         for rule, value in changes.items()

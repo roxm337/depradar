@@ -56,7 +56,7 @@ def evaluate(db: Session, scans: list[Scan], requested: GatePolicy) -> GateResul
     policy, adjustments = enforce(requested, minimums)
     gates = [evaluate_scan(db, scan, policy, now) for scan in scans]
     missing = (
-        missing_manifests(gates, monitored_targets(db, project_ids))
+        missing_manifests(gates, monitored_targets(db, project_ids), policy.manifest_prefix)
         if policy.require_monitored_manifests
         else []
     )

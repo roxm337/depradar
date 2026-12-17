@@ -97,7 +97,8 @@ def policy_text(policy: GatePolicy) -> str:
     if policy.fail_on_incomplete:
         rules.append("incomplete coverage")
     if policy.require_monitored_manifests:
-        rules.append("missing monitored manifests")
+        under = f" under {policy.manifest_prefix}/" if policy.manifest_prefix else ""
+        rules.append(f"missing monitored manifests{under}")
     scope = "new findings only" if policy.new_only else "all open findings"
     return f"fail on {', '.join(rules) or 'nothing'} ({scope})"
 
