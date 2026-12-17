@@ -250,6 +250,7 @@ status request.
 | `--ignore-acknowledged` | off | Ignore acknowledged findings |
 | `--fail-on-incomplete` | off | Fail when coverage is partial (private registries, local packages, unpinned versions) |
 | `--require-monitored-manifests` | off | Fail unless every manifest the project monitors is part of the run |
+| `--path-prefix FOLDER` | none | Place manifest paths under `FOLDER/` and limit `--require-monitored-manifests` to them |
 
 Unexpired accepted risk is always ignored and is listed as such. Failed scans and scans replaced
 by a newer upload of the same manifest are errors and never pass. Severity comes from advisory
@@ -272,6 +273,25 @@ save), `requested_policy`, the enforced `policy`, and `adjustments`, which expla
 central policy raised. The client prints the adjustments, and the Markdown report lists them.
 `require-monitored-manifests` fails the gate when a monitored, non-retired manifest of the
 project was not part of the decision; retire renamed or deleted manifests in the project view.
+
+### Several repositories in one project
+
+A project can monitor any number of manifests, from different stacks, such as a Next.js
+`pnpm-lock.yaml` and a Laravel `composer.lock`. Each manifest is identified by its path, and an
+upload to an existing path replaces that manifest. When the front end and back end live in
+separate repositories, give each pipeline the same `--project` and its own `--path-prefix`
+(`path-prefix` in the GitHub Action, `extra-args` in the GitLab template):
+
+```sh
+python3 depradar_ci.py scan --project "Client site" --path-prefix frontend   # frontend repo
+python3 depradar_ci.py scan --project "Client site" --path-prefix backend    # backend repo
+```
+
+The manifests become `frontend/pnpm-lock.yaml` and `backend/composer.lock`, so two root
+lockfiles with the same name never replace each other. With `--require-monitored-manifests`,
+each run then answers only for the manifests under its own prefix. When a central policy
+requires every monitored manifest, the prefix is ignored, the whole project is required, and
+the result lists the adjustment.
 
 ### Recorded decisions
 

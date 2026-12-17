@@ -7,7 +7,7 @@ import { useWorkspace } from "@/components/workspace/context";
 import { ConfirmDialog } from "@/components/workspace/drawer-dialog";
 import { ageLabel, buildTimeline, findingPrompt, percentileLabel } from "@/components/workspace/drawer-format";
 import { CopyForAiButton, DecisionTimeline, VersionChip } from "@/components/workspace/drawer-parts";
-import { byPriority, bytes, cadence, countBySeverity, dateTime, monogram, primaryAdvisory, projectCoverage, relativeTime, retiredTargets, scanLabel, scanTone, SEVERITIES, shortDate, type CoverageState } from "@/components/workspace/format";
+import { byPriority, bytes, cadence, countBySeverity, dateTime, inventoryStack, manifestExposure, monogram, primaryAdvisory, projectCoverage, relativeTime, retiredTargets, scanLabel, scanTone, SEVERITIES, shortDate, type CoverageState } from "@/components/workspace/format";
 import { coverageBadge, plainDescription, scanDuration } from "@/components/workspace/projects-format";
 import { Drawer, Empty, Pkg, Sev, StackBar, Switch } from "@/components/workspace/ui";
 import { api, type Finding, type FindingDecision, type Project } from "@/lib/api";
@@ -224,11 +224,13 @@ function ProjectPanel({ project, onClose }: { project: Project; onClose: () => v
           <h3 className="block-title">Monitored manifests</h3>
           {manifests.length ? <div className="list">{manifests.map((manifest) => {
             const scan = scans.find((row) => row.inventory_id === manifest.id && row.mode !== "check");
+            const exposure = manifestExposure(open, project.id, manifest.target_path);
             return (
               <div key={manifest.id} className="manifest-row">
-                <span className="manifest-path"><Icon name="file" size={15}/>{manifest.target_path}</span>
+                <span className="manifest-path"><Icon name="file" size={15}/>{manifest.target_path}<span className="tag manifest-stack">{inventoryStack(manifest.filename)}</span></span>
                 <span className="manifest-meta">
                   <span className="status"><i className={`dot ${scanTone(scan)}`}/>{scan ? scanLabel(scan) : "Not scanned"}</span>
+                  <span className={exposure.urgent ? "manifest-exposure is-hot" : "manifest-exposure"}>{exposure.open ? `${exposure.open} open · ${exposure.urgent} critical or high` : "No open findings"}</span>
                   {manifest.revision && <span className="mono">{manifest.revision}</span>}
                   <span>{bytes(manifest.size_bytes)}</span>
                   <span>Uploaded {relativeTime(now, manifest.created_at)}</span>
@@ -240,7 +242,7 @@ function ProjectPanel({ project, onClose }: { project: Project; onClose: () => v
               </div>
             );
           })}</div> : <Empty icon="file" title={retired.length ? "No monitored manifests" : "No manifests yet"} text="Upload a lockfile or SBOM, or let a CI pipeline upload it on every merge."/>}
-          <button className="btn btn-secondary" onClick={() => workspace.setModal({ kind: "upload", projectId: project.id })}><Icon name="upload" size={15}/>Upload a manifest</button>
+          <button className="btn btn-secondary" onClick={() => workspace.setModal({ kind: "upload", projectId: project.id })}><Icon name="upload" size={15}/>{manifests.length ? "Add another manifest" : "Upload a manifest"}</button>
         </section>}
         {tab === "manifests" && retired.length > 0 && <section className="block retired-list">
           <h3 className="block-title">Retired manifests</h3>

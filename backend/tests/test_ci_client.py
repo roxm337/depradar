@@ -175,6 +175,42 @@ def test_evaluate_command_applies_a_different_policy(
     assert code == 0, output
 
 
+def test_path_prefix_keeps_repositories_of_one_project_apart(
+    harness: Harness, tmp_path: Path, project_id: str, anonymous: TestClient
+) -> None:
+    token = create_token(harness)
+    # Another repository's pipeline already monitors its own root lockfile in this project.
+    other = anonymous.post(
+        "/api/ci/uploads",
+        params={
+            "project": "Example",
+            "filename": "package-lock.json",
+            "target_path": "backend/package-lock.json",
+            "mode": "monitor",
+        },
+        content=LOCK_BYTES,
+        headers={"Authorization": "Bearer " + token},
+    )
+    assert other.status_code == 202, other.text
+    root = repository(tmp_path)
+    gate = tmp_path / "gate.json"
+    argv = ["scan", "package-lock.json", "--root", str(root), "--project", "Example"]
+    argv += ["--require-monitored-manifests", "--json", str(gate)]
+    env = github_env(token, tmp_path, "push")
+    code, output = invoke(
+        harness, env, [*argv, "--path-prefix", "frontend/"], lambda: report(False)
+    )
+    assert code == 0, output
+    assert "frontend/package-lock.json: uploaded (monitor scan" in output
+    assert json.loads(gate.read_text())["policy"]["manifest_prefix"] == "frontend"
+    with harness.factory() as db:
+        paths = set(db.scalars(select(Inventory.target_path)))
+    assert paths == {"backend/package-lock.json", "frontend/package-lock.json"}
+    # Without the prefix the run must answer for every manifest of the project.
+    code, output = invoke(harness, env, argv, lambda: report(False))
+    assert code == 1 and "backend/package-lock.json" in output
+
+
 def test_configuration_and_timeout_errors_exit_2(
     harness: Harness, tmp_path: Path, project_id: str
 ) -> None:

@@ -241,6 +241,39 @@ def test_required_manifests_cannot_be_skipped(
     assert evaluate(anonymous, token, check_web).json()["status"] == "pass"
 
 
+def test_a_manifest_prefix_scopes_required_manifests_unless_a_central_policy_requires_all(
+    harness: Harness, anonymous: TestClient, project_id: str
+) -> None:
+    """Repositories sharing a project each answer for their own folder of manifests."""
+    token = create_token(harness)
+    web = ci_upload(anonymous, token).json()["scan"]["id"]
+    ci_upload(anonymous, token, target_path="api/package-lock.json")
+    while run_once(harness.factory, harness.settings, harness.store, lambda *_: scanned()):
+        pass
+    required = {"require_monitored_manifests": True, "fail_on": "none", "fail_on_kev": False}
+    assert evaluate(anonymous, token, web, **required).json()["status"] == "fail"
+    scoped = evaluate(anonymous, token, web, **required, manifest_prefix="/web/").json()
+    assert scoped["status"] == "pass" and scoped["missing_manifests"] == []
+    assert scoped["policy"]["manifest_prefix"] == "web"
+    other = evaluate(anonymous, token, web, **required, manifest_prefix="api").json()
+    assert [entry["target_path"] for entry in other["missing_manifests"]] == [
+        "api/package-lock.json"
+    ]
+    # A folder only covers paths below it, never a sibling that shares its first letters.
+    assert evaluate(anonymous, token, web, **required, manifest_prefix="ap").json()["status"] == (
+        "pass"
+    )
+    assert evaluate(anonymous, token, web, **required, manifest_prefix="../web").status_code == 422
+    # A central requirement covers the whole project; the pipeline cannot narrow it.
+    save(harness, {"require_monitored_manifests": True})
+    enforced = evaluate(anonymous, token, web, **required, manifest_prefix="web").json()
+    assert enforced["status"] == "fail" and enforced["policy"]["manifest_prefix"] is None
+    assert {
+        (change["rule"], change["requested"], change["enforced"])
+        for change in enforced["adjustments"]
+    } == {("manifest_prefix", "web", "whole project")}
+
+
 def test_a_central_unknown_severity_rule_holds_without_a_threshold(
     harness: Harness, anonymous: TestClient, project_id: str
 ) -> None:

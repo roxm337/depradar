@@ -53,6 +53,9 @@ inputs:
   require-monitored-manifests:
     description: Fail unless every manifest the DepRadar project monitors is part of this run.
     default: "false"
+  path-prefix:
+    description: Folder to place this repository's manifest paths under, such as backend, when several repositories share one DepRadar project. Also limits require-monitored-manifests to manifests under it.
+    default: ""
   sarif-file:
     description: Where to write the SARIF report.
     default: depradar.sarif
@@ -104,6 +107,7 @@ runs:
         INPUT_IGNORE_ACKNOWLEDGED: ${{ inputs.ignore-acknowledged }}
         INPUT_FAIL_ON_INCOMPLETE: ${{ inputs.fail-on-incomplete }}
         INPUT_REQUIRE_MONITORED_MANIFESTS: ${{ inputs.require-monitored-manifests }}
+        INPUT_PATH_PREFIX: ${{ inputs.path-prefix }}
         INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
         INPUT_TIMEOUT: ${{ inputs.timeout }}
         INPUT_CA_FILE: ${{ inputs.ca-file }}

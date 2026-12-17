@@ -23,6 +23,7 @@ args=(scan --auth "${INPUT_AUTH:-auto}" --mode "$INPUT_MODE" --fail-on "$INPUT_F
 [[ "$INPUT_IGNORE_ACKNOWLEDGED" == "true" ]] && args+=(--ignore-acknowledged)
 [[ "$INPUT_FAIL_ON_INCOMPLETE" == "true" ]] && args+=(--fail-on-incomplete)
 [[ "${INPUT_REQUIRE_MONITORED_MANIFESTS:-false}" == "true" ]] && args+=(--require-monitored-manifests)
+[[ -n "${INPUT_PATH_PREFIX:-}" ]] && args+=(--path-prefix "$INPUT_PATH_PREFIX")
 [[ -n "$INPUT_CA_FILE" ]] && args+=(--ca-file "$INPUT_CA_FILE")
 [[ "$INPUT_ALLOW_INSECURE_HTTP" == "true" ]] && args+=(--allow-insecure-http)
 while IFS= read -r pattern; do

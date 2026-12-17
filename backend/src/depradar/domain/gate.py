@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from depradar.domain.entities import Finding, Inventory, Project, Scan
+from depradar.domain.inventory import canonical_target_path
 
 Threshold = Literal["none", "low", "medium", "high", "critical"]
 GateStatus = Literal["pass", "fail", "error"]
@@ -35,6 +36,19 @@ class GatePolicy(BaseModel):
         default=False,
         description="Fail unless every monitored manifest of the project is part of the gate.",
     )
+    manifest_prefix: str | None = Field(
+        default=None,
+        description=(
+            "Limit require_monitored_manifests to manifests under this repository path, for "
+            "projects whose manifests come from several repositories. Ignored when a central "
+            "policy requires every monitored manifest."
+        ),
+    )
+
+    @field_validator("manifest_prefix")
+    @classmethod
+    def _prefix(cls, value: str | None) -> str | None:
+        return None if value is None or not value.strip("/ ") else manifest_prefix(value)
 
 
 class PolicySource(BaseModel):
@@ -229,16 +243,27 @@ def scan_gate(
     return gate("fail" if failed else "pass", None, items)
 
 
+def manifest_prefix(value: str) -> str:
+    """Normalize a repository folder that a pipeline's manifest paths are placed under."""
+    return canonical_target_path(value.strip("/ "), "")
+
+
+def under(path: str, prefix: str | None) -> bool:
+    return prefix is None or path == prefix or path.startswith(prefix + "/")
+
+
 def missing_manifests(
-    gates: list[ScanGate], monitored: dict[str, tuple[str, list[str]]]
+    gates: list[ScanGate],
+    monitored: dict[str, tuple[str, list[str]]],
+    prefix: str | None = None,
 ) -> list[MissingManifest]:
-    """Monitored manifests ({project ID: (name, paths)}) that no scan in the gate covered."""
+    """Monitored manifests ({project ID: (name, paths)}) under prefix that no scan covered."""
     covered = {(gate.project_id, gate.target_path) for gate in gates}
     return [
         MissingManifest(project_id=project_id, project_name=name, target_path=path)
         for project_id, (name, paths) in sorted(monitored.items())
         for path in sorted(paths)
-        if (project_id, path) not in covered
+        if under(path, prefix) and (project_id, path) not in covered
     ]
 
 

@@ -100,6 +100,24 @@ export function retiredTargets(inventories: Inventory[], projectId: string) {
   return newestPerTarget(inventories, projectId).filter((row) => row.retired_at);
 }
 
+/** The path the API stores a manifest under: forward slashes, no repeated or trailing ones. */
+export function manifestPath(value: string) {
+  return value.trim().replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/\/+$/, "");
+}
+
+/** The monitored manifest an upload to this path would replace, if any. */
+export function replacedManifest(inventories: Inventory[], projectId: string, targetPath: string) {
+  const path = manifestPath(targetPath);
+  return path ? latestPerTarget(inventories, projectId).find((row) => row.target_path === path) : undefined;
+}
+
+/** Open findings of one manifest, and how many of them are critical or high. */
+export function manifestExposure(findings: Finding[], projectId: string, targetPath: string) {
+  const open = findings.filter((finding) => finding.project_id === projectId && finding.target_path === targetPath && finding.status === "open");
+  const urgent = open.filter((finding) => ["critical", "high"].includes(severityOf(finding.severity))).length;
+  return { open: open.length, urgent };
+}
+
 export type CoverageState = "none" | "unknown" | "unscanned" | "pending" | "incomplete" | "verified";
 export type Coverage = { state: CoverageState; manifests: Inventory[]; verified: number; latest: Scan | undefined };
 
@@ -179,6 +197,14 @@ export function inventoryKind(name: string) {
   if (/^requirements/.test(name)) return "pip requirements";
   const kinds: Record<string, string> = { "package-lock.json": "npm", "pnpm-lock.yaml": "pnpm", "yarn.lock": "Yarn", "bun.lock": "Bun", "composer.lock": "Composer", "poetry.lock": "Poetry", "uv.lock": "uv", "pylock.toml": "pylock", "Pipfile.lock": "Pipenv", "Gemfile.lock": "Bundler", "Cargo.lock": "Cargo", "go.mod": "Go modules", "pubspec.lock": "Pub" };
   return kinds[name] ?? "Unsupported";
+}
+
+const languages: Record<string, string> = { npm: "JavaScript", pnpm: "JavaScript", Yarn: "JavaScript", Bun: "JavaScript", Composer: "PHP", Poetry: "Python", uv: "Python", pylock: "Python", Pipenv: "Python", "pip requirements": "Python", Bundler: "Ruby", Cargo: "Rust", "Go modules": "Go", Pub: "Dart" };
+
+/** The language and package manager a manifest belongs to, such as "PHP · Composer". */
+export function inventoryStack(name: string) {
+  const kind = inventoryKind(name);
+  return languages[kind] ? `${languages[kind]} · ${kind}` : kind;
 }
 
 export const tokenPresets: Record<string, { label: string; detail: string; scopes: ApiToken["scopes"] }> = {
